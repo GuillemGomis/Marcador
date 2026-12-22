@@ -31,6 +31,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .xp span{min-width:64px;text-align:center;font-size:18px}
 nav{display:flex;justify-content:space-around;align-items:center;padding:6px}
 nav button{padding:10px 14px;font-weight:600;border-radius:10px;background:#ffffff14;font-size:15px}
+#win{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;padding:24px;z-index:1}
+#win[hidden]{display:none}
+.card{width:100%;max-width:340px;border-radius:20px;padding:22px;text-align:center;display:flex;flex-direction:column;gap:16px;border:3px solid #ffd45e}
+.card h2{font-size:26px}
+.card .flip{transform:rotate(180deg)}
+.card button{padding:13px;border-radius:12px;background:#0006;font-weight:700}
 </style>
 </head>
 <body>
@@ -43,11 +49,21 @@ nav button{padding:10px 14px;font-weight:600;border-radius:10px;background:#ffff
   </nav>
   <section class="p" id="p1"></section>
 </div>
+<div id="win" hidden role="dialog" aria-modal="true" aria-label="Victoria">
+  <div class="card">
+    <h2 class="flip"></h2>
+    <button id="again">Nueva partida</button>
+    <button id="fix">Corregir (deshacer)</button>
+    <h2></h2>
+  </div>
+</div>
 <script>
 const KEY='marcador-v1';
 let s={score:[0,0],xp:[0,0],goal:8},hist=[];
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.score)s=d}catch(e){}
 const $=id=>document.getElementById(id);
+s.goal=s.goal===11?11:8;
+s.score=s.score.map(v=>Math.min(v,s.goal));
 
 [0,1].forEach(i=>{
   $('p'+i).innerHTML=`<button class="tap" data-a="score" data-d="1" aria-label="Sumar punto"><span class="n"></span><span class="msg"></span></button>
@@ -55,7 +71,9 @@ const $=id=>document.getElementById(id);
   <div class="xp"><button class="b" data-a="xp" data-d="-1" aria-label="Restar XP">−</button><span></span><button class="b" data-a="xp" data-d="1" aria-label="Sumar XP">+</button></div></div>`;
   $('p'+i).addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
-    const a=b.dataset.a,v=Math.max(0,s[a][i]+Number(b.dataset.d));
+    const a=b.dataset.a;
+    let v=Math.max(0,s[a][i]+Number(b.dataset.d));
+    if(a==='score')v=Math.min(v,s.goal);
     if(v===s[a][i])return;
     change(()=>s[a][i]=v);
   });
@@ -73,16 +91,24 @@ function draw(){
     p.querySelector('.n').textContent=me;
     p.querySelector('.xp span').textContent=s.xp[i]+' XP';
     let m='';
-    if(me>=s.goal&&me>op)m='🏆 ¡Victoria en el cleanup!';
-    else if(me>=s.goal&&me===op)m='Empate: hay que ir por delante';
+    if(me===s.goal&&op===s.goal)m='Empate';
     else if(me===s.goal-1)m='A 1 punto';
     p.querySelector('.msg').textContent=m;
   });
-  $('goal').textContent='Meta: '+s.goal;
+  $('goal').textContent=(s.goal===11?'2v2':'1v1')+' · a '+s.goal;
+  const w=s.score.findIndex((v,i)=>v===s.goal&&s.score[1-i]<s.goal);
+  $('win').hidden=w<0;
+  if(w>=0){
+    const t='🏆 ¡Gana el '+(s.goal===11?'equipo ':'jugador ')+['rojo','azul'][w]+'!';
+    document.querySelectorAll('.card h2').forEach(e=>e.textContent=t);
+    document.querySelector('.card').style.background=['#8f2438','#1d4f91'][w];
+  }
   try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}
 }
 $('undo').onclick=()=>{if(hist.length){s=JSON.parse(hist.pop());draw()}};
-$('goal').onclick=()=>change(()=>s.goal=s.goal>=12?8:s.goal+1);
+$('goal').onclick=()=>change(()=>{s.goal=s.goal===8?11:8;s.score=s.score.map(v=>Math.min(v,s.goal))});
+$('again').onclick=()=>change(()=>{s.score=[0,0];s.xp=[0,0]});
+$('fix').onclick=()=>$('undo').click();
 let armed;
 $('reset').onclick=e=>{
   const b=e.currentTarget;
