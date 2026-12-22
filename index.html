@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Marcador de puntos</title>
+<title>Score Tracker</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -11,8 +11,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Marcador">
-<meta name="claude:search" content="Marcador de puntos a pantalla partida para dos jugadores de cartas, pensado para Riftbound. Se toca cada mitad para sumar, con contador de XP, meta ajustable, deshacer y reinicio.">
+<meta name="apple-mobile-web-app-title" content="Score">
+<meta name="claude:search" content="A split-screen score tracker for two card players, made for Riftbound. Tap a half to add a point, with XP counters, 1v1 and 2v2 modes, undo and reset.">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#0e0f14;color:#fff;font-family:system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -43,17 +43,18 @@ nav button{padding:10px 14px;font-weight:600;border-radius:10px;background:#ffff
 <div id="app">
   <section class="p" id="p0"></section>
   <nav>
-    <button id="undo">↶ Deshacer</button>
+    <button id="undo">↶ Undo</button>
     <button id="goal"></button>
-    <button id="reset">Reiniciar</button>
+    <button id="reset">Reset</button>
   </nav>
   <section class="p" id="p1"></section>
 </div>
-<div id="win" hidden role="dialog" aria-modal="true" aria-label="Victoria">
+<div id="win" hidden role="dialog" aria-modal="true" aria-label="Victory">
   <div class="card">
     <h2 class="flip"></h2>
-    <button id="again">Nueva partida</button>
-    <button id="fix">Corregir (deshacer)</button>
+    <button id="again">New game</button>
+    <button id="fix">Fix (undo)</button>
+    <button id="more">Keep playing</button>
     <h2></h2>
   </div>
 </div>
@@ -63,17 +64,16 @@ let s={score:[0,0],xp:[0,0],goal:8},hist=[];
 try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.score)s=d}catch(e){}
 const $=id=>document.getElementById(id);
 s.goal=s.goal===11?11:8;
-s.score=s.score.map(v=>Math.min(v,s.goal));
+let skip='';
 
 [0,1].forEach(i=>{
-  $('p'+i).innerHTML=`<button class="tap" data-a="score" data-d="1" aria-label="Sumar punto"><span class="n"></span><span class="msg"></span></button>
-  <div class="row"><button class="b" data-a="score" data-d="-1" aria-label="Restar punto">−1</button>
-  <div class="xp"><button class="b" data-a="xp" data-d="-1" aria-label="Restar XP">−</button><span></span><button class="b" data-a="xp" data-d="1" aria-label="Sumar XP">+</button></div></div>`;
+  $('p'+i).innerHTML=`<button class="tap" data-a="score" data-d="1" aria-label="Add point"><span class="n"></span><span class="msg"></span></button>
+  <div class="row"><button class="b" data-a="score" data-d="-1" aria-label="Remove point">−1</button>
+  <div class="xp"><button class="b" data-a="xp" data-d="-1" aria-label="Remove XP">−</button><span></span><button class="b" data-a="xp" data-d="1" aria-label="Add XP">+</button></div></div>`;
   $('p'+i).addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
     const a=b.dataset.a;
-    let v=Math.max(0,s[a][i]+Number(b.dataset.d));
-    if(a==='score')v=Math.min(v,s.goal);
+    const v=Math.max(0,s[a][i]+Number(b.dataset.d));
     if(v===s[a][i])return;
     change(()=>s[a][i]=v);
   });
@@ -91,29 +91,30 @@ function draw(){
     p.querySelector('.n').textContent=me;
     p.querySelector('.xp span').textContent=s.xp[i]+' XP';
     let m='';
-    if(me===s.goal&&op===s.goal)m='Empate';
-    else if(me===s.goal-1)m='A 1 punto';
+    if(me>=s.goal&&me===op)m='Tied';
+    else if(me===s.goal-1)m='1 point to go';
     p.querySelector('.msg').textContent=m;
   });
-  $('goal').textContent=(s.goal===11?'2v2':'1v1')+' · a '+s.goal;
-  const w=s.score.findIndex((v,i)=>v===s.goal&&s.score[1-i]<s.goal);
-  $('win').hidden=w<0;
+  $('goal').textContent=(s.goal===11?'2v2':'1v1')+' · to '+s.goal;
+  const w=s.score.findIndex((v,i)=>v>=s.goal&&v>s.score[1-i]);
+  $('win').hidden=w<0||skip===String(s.score);
   if(w>=0){
-    const t='🏆 ¡Gana el '+(s.goal===11?'equipo ':'jugador ')+['rojo','azul'][w]+'!';
+    const t='🏆 '+['Red','Blue'][w]+(s.goal===11?' team':' player')+' wins!';
     document.querySelectorAll('.card h2').forEach(e=>e.textContent=t);
     document.querySelector('.card').style.background=['#8f2438','#1d4f91'][w];
   }
   try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}
 }
 $('undo').onclick=()=>{if(hist.length){s=JSON.parse(hist.pop());draw()}};
-$('goal').onclick=()=>change(()=>{s.goal=s.goal===8?11:8;s.score=s.score.map(v=>Math.min(v,s.goal))});
-$('again').onclick=()=>change(()=>{s.score=[0,0];s.xp=[0,0]});
+$('goal').onclick=()=>change(()=>{s.goal=s.goal===8?11:8;skip=''});
+$('more').onclick=()=>{skip=String(s.score);draw()};
+$('again').onclick=()=>change(()=>{skip='';s.score=[0,0];s.xp=[0,0]});
 $('fix').onclick=()=>$('undo').click();
 let armed;
 $('reset').onclick=e=>{
   const b=e.currentTarget;
-  if(armed){clearTimeout(armed);armed=0;b.textContent='Reiniciar';change(()=>{s.score=[0,0];s.xp=[0,0]})}
-  else{b.textContent='¿Seguro?';armed=setTimeout(()=>{armed=0;b.textContent='Reiniciar'},2500)}
+  if(armed){clearTimeout(armed);armed=0;b.textContent='Reset';change(()=>{s.score=[0,0];s.xp=[0,0]})}
+  else{b.textContent='Sure?';armed=setTimeout(()=>{armed=0;b.textContent='Reset'},2500)}
 };
 let lock;
 async function wake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch(e){}}

@@ -1,6 +1,6 @@
 {
- "name": "Marcador de puntos",
- "short_name": "Marcador",
+ "name": "Score Tracker",
+ "short_name": "Score",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
